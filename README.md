@@ -1,8 +1,8 @@
-# 幕启 · MuQi
+# Hyper幕启
 
 > 小米 HyperOS 桌面 / 锁屏美化 LSPosed 模块：iOS 26 风格桌面飞入动画、图标文字调节、iOS 式上滑解锁与自定义超级壁纸。
 
-幕启是一款基于 **LSPosed / Xposed** 的小米 HyperOS 美化模块，包含四个核心能力：
+Hyper幕启是一款基于 **LSPosed / Xposed** 的小米 HyperOS 美化模块，包含四个核心能力：
 
 1. **iOS 26 飞入动画**：解锁桌面时图标错峰飞入，带横向错峰、回弹等可调参数。
 2. **图标文字调节**：桌面图标名称（含文件夹名、小部件标题）的粗细、大小、与图标距离可调。
@@ -81,10 +81,10 @@
 
 ## 安装
 
-1. 安装幕启 APK。
+1. 安装 Hyper幕启 APK。
 2. 在 LSPosed 中启用本模块，勾选作用域：**系统界面**（`com.android.systemui`）与**系统桌面**（`com.miui.home`）；使用自定义超级壁纸时再勾选其余作用域（`com.android.thememanager`、`com.miui.miwallpaper`、`com.miui.aod`、`com.swp.starfall.scene`、`android`），并安装渲染容器 APK。
 3. 重启系统界面 / 桌面（或重启手机）。
-4. 打开幕启 App，在「动画」页开启并调参。
+4. 打开 Hyper幕启 App，在「动画」页开启并调参。
 
 ---
 
