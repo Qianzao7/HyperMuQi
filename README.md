@@ -1,97 +1,75 @@
-# 幕启 · MuQi
+# 幕启 · 自定义超级壁纸（MuQi SuperWallpaper）
 
-> 小米 HyperOS 桌面/锁屏美化 LSPosed 模块：iOS 26 风格桌面飞入动画 + iOS 式上滑解锁。
+在**不刷 Magisk / KernelSU、不改系统分区**的前提下，用 **LSPosed 模块 + 独立渲染容器 APK** 接入小米 HyperOS 官方「超级壁纸」流程，把 iOS 的 `.tendies` 交互壁纸（PosterBoard / Core Animation 包）变成自制超级壁纸：锁屏 → 解锁 → 桌面 → 息屏过渡、陀螺仪视差、循环动画、运动速度可调。
 
-幕启是一款基于 **LSPosed / Xposed** 的小米 HyperOS 美化模块，包含两个核心能力：
+> 本仓库是「幕启」项目的**自定义超级壁纸**部分：样式工坊、容器播放器源码、场景转换工具、容器打包脚本以及接入模块的源码副本。飞入动画 / 上滑解锁等其余部分不在本仓库。
 
-1. **iOS 26 飞入动画**：解锁桌面时图标错峰飞入，带横向错峰、回弹等可调参数。
-2. **iOS 式上滑解锁**：锁屏上滑时，上层内容（时钟 / 通知）跟手整体划走，小白条联动，卡片底边左右两角呈现 iOS 式弧形圆角。
+## 组成
 
----
-
-## 功能
-
-### iOS 26 飞入动画
-- 图标错峰飞入（纵向 + 横向错峰强度可调）
-- 回弹幅度、图标动画速度可调
-
-### 上滑解锁
-- 小白条跟手、宽度可调
-- 上层内容随手指整体上移，比例可调
-- 卡片底边左右两角弧形圆角（半径可调）
-- 松手回弹 / 上抛解锁，触发阈值与速度阈值可调
-
----
-
-## 环境要求
-
-| 项 | 要求 |
+| 路径 | 说明 |
 |---|---|
-| 系统 | 小米 HyperOS（Android 13+，minSdk 33） |
-| 框架 | LSPosed / Xposed（libxposed） |
-| 作用域 | `com.android.systemui`（上滑解锁）、`com.miui.home`（桌面动画） |
-| Root | Magisk / KernelSU |
+| `studio/style_studio.html` | 样式工坊：单文件 Web 应用，浏览器直接打开。导入 `.tendies` 包 → 解析图层/状态/循环 → 锁屏·解锁·息屏三态预览 → 导出样式包 zip；在模块 App 内通过 `StudioActivity` 的 WebView 加载，支持原生 HEIC 解码通道 |
+| `scene/player/` | 容器播放器 Java 源码：`StarfallPlayer`（状态机、弹簧过渡、循环、传感器视差、帧调度）、`StarfallRenderer`（EGL + GLES2）、`SceneModel`、`StyleStore`、`StyleProvider`（样式库 ContentProvider）、`SceneSource`，以及编译用 `stub/FilamentPlayer.java` 和 `build.sh` |
+| `tools/` | `build_ios_scene.py`（`.tendies` → `scene.json + img/`）、`make_style_pack.py`（场景目录 → 样式包 zip）、`make_style_from_tendies.sh`（一键转换）、`build_scene_apk.sh`（容器 APK 打包） |
+| `module/` | 接入模块源码副本（`com.swp.bridge.*` 与超级壁纸页面），当前并入「幕启 MuQi」LSPosed 模块内构建，详见 [`module/README.md`](module/README.md) |
+| `branding/` | 容器图标（`build_scene_apk.sh` 会用它替换容器图标） |
 
-> 不同 HyperOS 版本的锁屏实现差异较大，仅针对原生小米 HyperOS4 适配，魔改 ROM / 国际版不保证可用。
+## 工作原理
 
----
-
-## 安装
-
-1. 安装 APK。
-2. 在 LSPosed 中启用本模块，勾选作用域：**系统界面**（`com.android.systemui`）与**系统桌面**（`com.miui.home`）。
-3. 重启系统界面 / 桌面（或重启手机）。
-4. 打开幕启 App，在「动画」页开启并调参。
-
----
+1. **样式工坊**把 `.tendies` 解析为统一样式格式：`manifest.json` + `scene.json` + `img/*`（三态 `Locked / Unlock / Sleep` 的图层位置、透明度、旋转、循环动画、视差系数、粒子等；字段定义见 `scene/player/src/.../SceneModel.java`）。
+2. **模块**是 LSPosed 模块，向系统「超级壁纸」列表注入「幕启·自定义超级壁纸容器」条目，并在 App 内提供样式库管理（导入/选择/删除样式包、运动速度等）。
+3. **容器**是独立 APK（`com.swp.starfall.scene`）：运行时从 `StyleProvider` 读取样式，`StarfallPlayer` 替换宿主的 `FilamentPlayer` 接收系统状态消息，用 GLES2 渲染 `scene.json`。
 
 ## 构建
 
-要求 **JDK 17+**。
+### 1. 样式工坊
+
+直接用浏览器打开 `studio/style_studio.html`（`file://` 即可，无需服务器）。
+
+### 2. 样式转换 / 导出（可选）
+
+需要 Python 3 与 Pillow：
 
 ```bash
-# 1. 配置 SDK 路径
-cp local.properties.example local.properties
-# 编辑 local.properties，把 sdk.dir 改成你的 Android SDK 路径
-
-# 2. 编译 debug APK
-./gradlew assembleDebug --console=plain
+# 场景目录（scene.json + img/ + preview.jpg）→ 样式包 zip
+python3 tools/make_style_pack.py <scene_dir> <id> <名称> [描述] --out out.zip
+# 一键：.tendies → 样式包 zip
+bash tools/make_style_from_tendies.sh <input.tendies> <style_id> <名称> [描述] [out.zip]
 ```
 
-产物：`app/build/outputs/apk/debug/app-debug.apk`
+### 3. 编译播放器
 
-> 构建脚本 `build.sh` 提供 Linux / macOS 一键编译。
+需要 JDK（javac）、Android SDK build-tools 的 `d8` 与 `android.jar`（可用环境变量 `JAVAC` / `D8` / `ANDROID_JAR` 覆盖）：
 
----
+```bash
+bash scene/player/build.sh
+# → scene/player/build/dex/classes.dex
+```
 
-## 开源说明
+### 4. 打包容器 APK
 
-本项目采用**部分开源**策略：
+`tools/build_scene_apk.sh` 在**小米官方「地球超级壁纸」容器的 apktool 反编译工程**上替换内置场景、播放器 dex 与图标后重新打包、签名：
 
-| 部分 | 许可证 | 说明 |
-|---|---|---|
-| 上滑解锁 + 界面（Java / Kotlin） | **AGPL-3.0** | 源码开放 |
-| 飞入动画核心（`libhyperbounce_hook.so`）|  | 闭源仅提供编译后二进制 |
+```bash
+BASE_PROJ=<官方容器 apktool 工程目录> \
+KEYSTORE=<你的keystore> KS_PASS=<密码> KS_ALIAS=<别名> \
+bash tools/build_scene_apk.sh <scene_dir> <应用名> <versionName> <out.apk> [scene_key] [versionCode] [内置样式名]
+```
 
-> 飞入动画核心以预编译 native 库（`.so`）形式随仓库分发，其源码不包含在本仓库中，经未授权请勿提取或二次分发。
+- `BASE_PROJ` 必填，且**不随本仓库分发**：该工程含小米版权资源与原生库，请从自己设备上的官方包自行反编译获得。
+- 其他依赖：`apktool.jar`、`uber-apk-signer.jar`、`android.jar`、`zipalign`（默认路径 `/opt/...`，均可用环境变量覆盖，见脚本头部注释）。
+- 未提供 keystore 时，设置 `KS_PASS` 后脚本会用 `keytool` 自动生成一个。
 
----
+### 5. 接入模块
 
-## 致谢
+见 [`module/README.md`](module/README.md)。模块当前随「幕启 MuQi」LSPosed 模块工程一起构建，本仓库提供对应源码副本与 Xposed 配置清单。
 
-特别致谢以下项目与社区（排名不分先后）：
+## 声明
 
-- [Miuix](https://github.com/YuKongA/miuix)（Apache-2.0）—— UI 组件库
-- [libxposed](https://github.com/libxposed/api)（Apache-2.0）—— Hook 框架 API
-- [Jetpack Compose / AndroidX](https://github.com/androidx/androidx)（Apache-2.0）
-- [Kotlin](https://github.com/JetBrains/kotlin)（Apache-2.0）
-- [Material Icons](https://github.com/google/material-design-icons)（Apache-2.0）
-
-详情见 [CREDITS.md](./CREDITS.md)。
-
----
+- 本仓库不包含任何第三方壁纸素材（`.tendies`、示例场景图片等）；导入的壁纸素材版权归原作者。
+- 官方容器基础工程、官方 APK 中的资源与原生库版权归小米所有，不在本仓库中；基于其打包的容器 APK 仅供个人学习研究使用，请勿再分发。
+- 本项目与小米、苹果无关联；iOS / OriginOS 等仅作视觉参考。
 
 ## License
 
-- 上滑解锁与界面部分：**[AGPL-3.0](LICENSE)**。
-- 飞入动画核心（native 库）：闭源，未授权使用。
+[AGPL-3.0](LICENSE)

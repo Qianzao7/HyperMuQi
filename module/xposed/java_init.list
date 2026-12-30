@@ -1,0 +1,3 @@
+com.qtanim.module.Main
+com.qtanim.systemui.SystemUIUnlockModule
+com.swp.bridge.BridgeModule
